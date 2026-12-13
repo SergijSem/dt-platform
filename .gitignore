@@ -5,3 +5,12 @@ scene/node_modules/
 scene/tiles/
 session/node_modules/
 __pycache__/
+platform/certs/*.key
+platform/certs/*.srl
+security/keys/
+emulator/seq.txt
+__pycache__/
+.pytest_cache/
+
+# Generated certificates and private keys
+platform/certs/

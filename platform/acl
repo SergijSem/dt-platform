@@ -1,0 +1,9 @@
+# Кожен пристрій може писати лише у власний telemetry-топік
+pattern write pzks/%u/telemetry
+
+user verifier
+topic read pzks/+/telemetry
+topic write pzks/+/verified
+
+user ditto
+topic read pzks/+/verified

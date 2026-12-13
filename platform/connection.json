@@ -2,12 +2,12 @@
   "name": "mqtt-telemetry",
   "connectionType": "mqtt",
   "connectionStatus": "open",
-  "uri": "tcp://mosquitto:1883",
+  "uri": "ssl://mosquitto:8883",
   "failoverEnabled": true,
   "sources": [
     {
       "addresses": [
-        "pzks/+/telemetry"
+        "pzks/+/verified"
       ],
       "authorizationContext": [
         "integration:telemetry"
@@ -27,5 +27,6 @@
         "loadLongJS": "false"
       }
     }
-  }
+  },
+  "validateCertificates": true
 }

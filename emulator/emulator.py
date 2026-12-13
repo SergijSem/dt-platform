@@ -15,10 +15,8 @@ import random
 import time
 from pathlib import Path
 
-import paho.mqtt.client as mqtt
+from secure import connect, first_seq, load_key, sign
 
-
-BROKER, PORT = "localhost", 1883
 
 
 def sample(t, elapsed, previous_speed):
@@ -96,10 +94,7 @@ def main():
         ap.error("--count не може бути від'ємним")
 
     topic = f"pzks/{args.name}/telemetry"
-
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-    client.connect(BROKER, PORT)
-    client.loop_start()
+    client, key = connect(args.name), load_key(args.name)
 
     print(
         f"Публікація в {topic}, "
@@ -107,24 +102,26 @@ def main():
     )
 
     period = 1 / args.rate
-    seq = 0
     next_time = time.time()
     start_time = time.time()
     previous_speed = 0.0
+    first = seq = first_seq()
+    info = None
 
-    # Підготовка CSV-файлу.
     output_path = Path("results/source.csv")
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        with open(output_path, "w", newline="", encoding="utf-8") as f:
+        with open(
+            output_path, "w", newline="", encoding="utf-8"
+        ) as f:
             log = csv.writer(f, delimiter=";")
             log.writerow([
                 "seq", "ts", "v", "rpm", "i",
                 "u", "temp", "soc", "brk", "lck"
             ])
 
-            while args.count == 0 or seq < args.count:
+            while args.count == 0 or seq - first < args.count:
                 seq += 1
                 now = time.time()
 
@@ -135,17 +132,15 @@ def main():
                 }
                 previous_speed = msg["v"]
 
-                payload = json.dumps(msg, ensure_ascii=False)
+                signed = sign(key, topic, msg)
+                info = client.publish(
+                    topic,
+                    json.dumps(signed, ensure_ascii=False),
+                    qos=1
+                )
 
-                # Публікація повідомлення з QoS 1.
-                result = client.publish(topic, payload, qos=1)
-                result.wait_for_publish()
-
-                # Запис того самого повідомлення у CSV.
                 log.writerow(msg.values())
                 f.flush()
-
-                print(payload)
 
                 next_time += period
                 time.sleep(max(0.0, next_time - time.time()))
@@ -154,10 +149,12 @@ def main():
         pass
 
     finally:
+        if info is not None:
+            info.wait_for_publish(timeout=5)
         client.loop_stop()
         client.disconnect()
 
-    print(f"Надіслано повідомлень: {seq}")
+    print(f"Надіслано повідомлень: {seq - first}")
 
 
 if __name__ == "__main__":

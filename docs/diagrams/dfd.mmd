@@ -1,0 +1,25 @@
+flowchart LR
+    subgraph field["Зона поля"]
+        sensor["Датчики електроскутера scooter-1<br/>(емулятор)"]
+    end
+
+    subgraph exchange["Зона обміну"]
+        broker["Mosquitto MQTT<br/>порт 8883"]
+    end
+
+    subgraph platform["Зона платформи"]
+        verifier["Перевіряльник<br/>HMAC, seq, ts"]
+        ditto["Eclipse Ditto<br/>цифровий двійник"]
+        history["Історик<br/>InfluxDB"]
+    end
+
+    subgraph users["Зона користувачів"]
+        ui["Вебподання<br/>3D-сцена"]
+    end
+
+    sensor -->|"П1: telemetry, mTLS, HMAC"| broker
+    broker -->|"П2: telemetry"| verifier
+    verifier -->|"П3: verified"| broker
+    broker -->|"П4: verified, mTLS"| ditto
+    ditto -->|"П5: SSE"| history
+    ditto -->|"П6: HTTP / SSE"| ui

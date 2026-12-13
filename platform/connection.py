@@ -16,6 +16,15 @@ conn = json.loads(
 script = (HERE / "mapping.js").read_text(encoding="utf-8")
 # Підстановка скрипту у конфігурацію
 conn["mappingDefinitions"]["telemetry"]["options"]["incomingScript"] = script
+# Сертифікат і ключ платформи — не в JSON
+certs = HERE / "certs"
+conn["ca"] = (certs / "ca.crt").read_text()
+conn["credentials"] = {
+    "type": "client-cert",
+    "cert": (certs / "ditto.crt").read_text(),
+    "key": (certs / "ditto.key").read_text()
+}
+
 # Створення або оновлення MQTT-з'єднання
 r = requests.put(
     URL,
