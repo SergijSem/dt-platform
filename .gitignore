@@ -14,3 +14,12 @@ __pycache__/
 
 # Generated certificates and private keys
 platform/certs/
+
+# Generated experiment results
+/results/consistency.md
+/results/rejected.csv
+/results/source.csv
+
+# OpenSSL CA backup files
+/security/ca-db/*.old
+/security/ca-db/index.before-revoke.txt
