@@ -171,25 +171,33 @@ def test_forged_message_does_not_change_twin():
         client.disconnect()
 
 
-def test_duplicate_message_is_applied_once():
+def test_out_of_order_message_does_not_change_twin():
     client = connect("scooter-1")
 
     try:
-        before = twin()
-        msg = signed(first_seq() + 1)
+        start_seq = first_seq() + 1
+        older_seq = start_seq
+        newer_seq = start_seq + 1
 
-        publish(client, msg)
-        state = wait_seq(msg["seq"])
-        assert state is not None, "Перше повідомлення не застосовано"
+        # Спочатку надсилаємо новіше повідомлення.
+        publish(client, signed(newer_seq, speed=35.0))
 
+        state = wait_seq(newer_seq)
+        assert state is not None, "Нове повідомлення не застосовано"
+
+        # Зберігаємо стан двійника після нового повідомлення.
         revision = state["_revision"]
+        features = state["features"]
 
-        publish(client, msg)
-        time.sleep(1)
+        # Тепер надсилаємо старіше, але коректно підписане повідомлення.
+        publish(client, signed(older_seq, speed=15.0))
+        time.sleep(2)
 
         after = twin()
+
+        # Старе повідомлення не повинно змінити двійник.
         assert after["_revision"] == revision
-        assert revision == before["_revision"] + 1
+        assert after["features"] == features
 
     finally:
         client.loop_stop()

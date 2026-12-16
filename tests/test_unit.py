@@ -55,7 +55,8 @@ def test_window_and_duplicates():
 
     assert checker.check(TOPIC, msg(100), NOW) is None
     assert checker.check(TOPIC, msg(100), NOW) == "дублікат"
-    assert checker.check(TOPIC, msg(99), NOW) is None
+    assert checker.check(TOPIC, msg(99), NOW) == "перестановка"
+    assert checker.check(TOPIC, msg(101), NOW) is None
     assert checker.check(TOPIC, msg(100 - WINDOW), NOW) == "застарілий номер"
 
 

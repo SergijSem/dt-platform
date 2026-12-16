@@ -41,6 +41,9 @@ class Checker:
 
         if n in self.seen:
             return "дублікат"
+        
+        if n < self.n_max:
+            return "перестановка"
 
         if abs(now_ms - int(msg["ts"])) > T_MAX_MS:
             return "час"
