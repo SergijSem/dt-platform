@@ -1,6 +1,5 @@
-"""Перевіряльник телеметрії: тег HMAC, вікно номерів, час — умова (1).
-Запуск з кореня репозиторію: python security/verifier.py
-Читає pzks/<пристрій>/telemetry, прийняті повідомлення ретранслює
+"""Перевіряльник телеметрії: HMAC, вікно номерів і час.
+Читає pzks/<пристрій>/telemetry, прийняті повідомлення передає
 в pzks/<пристрій>/verified, відхилені записує в results/rejected.csv.
 """
 import csv
@@ -41,7 +40,7 @@ class Checker:
 
         if n in self.seen:
             return "дублікат"
-        
+
         if n < self.n_max:
             return "перестановка"
 
@@ -63,139 +62,83 @@ def main():
     checkers = {}
     counts = {"прийнято": 0, "відхилено": 0}
 
-    log_file = open(
+    with open(
         "results/rejected.csv",
         "a",
         newline="",
         encoding="utf-8"
-    )
-    log = csv.writer(log_file)
+    ) as log_file:
+        log = csv.writer(log_file)
 
-    def on_message(client, userdata, m):
-        name = m.topic.split("/")[1]
-        msg = {}
+        def on_message(client, userdata, m):
+            parts = m.topic.split("/")
+            msg = {}
+
+            try:
+                if len(parts) != 3 or parts[0] != "pzks":
+                    raise ValueError("Невідомий формат топіка")
+
+                name = parts[1]
+
+                if name not in checkers:
+                    checkers[name] = Checker(load_key(name))
+
+                msg = json.loads(m.payload)
+                reason = checkers[name].check(
+                    m.topic, msg, time.time() * 1000
+                )
+
+            except (
+                OSError, ValueError, KeyError,
+                TypeError, AttributeError
+            ):
+                reason = "формат або невідомий пристрій"
+                name = parts[1] if len(parts) > 1 else "unknown"
+
+            if reason is None:
+                info = client.publish(
+                    f"pzks/{name}/verified",
+                    m.payload,
+                    qos=1
+                )
+
+                if info.rc == 0:
+                    counts["прийнято"] += 1
+                    print(
+                        f"ПРИЙНЯТО seq={msg['seq']}: "
+                        f"публікацію в verified поставлено в чергу",
+                        flush=True
+                    )
+                    return
+
+                reason = f"помилка публікації MQTT: rc={info.rc}"
+
+            counts["відхилено"] += 1
+            seq = msg.get("seq") if isinstance(msg, dict) else None
+
+            log.writerow([
+                int(time.time() * 1000),
+                m.topic,
+                seq,
+                reason
+            ])
+            log_file.flush()
+
+            print(
+                f"ВІДХИЛЕНО {m.topic} seq={seq}: {reason}",
+                flush=True
+            )
+
+        connect("verifier", "pzks/+/telemetry", on_message)
+
+        print("Перевіряльник працює. Ctrl+C — зупинка", flush=True)
 
         try:
-            if name not in checkers:
-                checkers[name] = Checker(load_key(name))
-
-            msg = json.loads(m.payload)
-            reason = checkers[name].check(
-                m.topic, msg, time.time() * 1000
-            )
-
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            reason = "формат або невідомий пристрій"
-
-        if reason is None:
-            client.publish(
-                f"pzks/{name}/verified",
-                m.payload,
-                qos=1
-            )
-            counts["прийнято"] += 1
-            return
-
-        counts["відхилено"] += 1
-        seq = msg.get("seq") if isinstance(msg, dict) else None
-
-        log.writerow([
-            int(time.time() * 1000),
-            m.topic,
-            seq,
-            reason
-        ])
-        log_file.flush()
-
-        print(
-            f"ВІДХИЛЕНО {m.topic} seq={seq}: {reason}",
-            flush=True
-        )
-
-    connect("verifier", "pzks/+/telemetry", on_message)
-
-    print("Перевіряльник працює. Ctrl+C — зупинка", flush=True)
-
-    try:
-        while True:
-            time.sleep(10)
+            while True:
+                time.sleep(10)
+                print(counts, flush=True)
+        except KeyboardInterrupt:
             print(counts, flush=True)
-    except KeyboardInterrupt:
-        print(counts)
-    finally:
-        log_file.close()
-
-
-if __name__ == "__main__":
-    main()
-
-
-def main():
-    Path("results").mkdir(exist_ok=True)
-
-    checkers = {}
-    counts = {"прийнято": 0, "відхилено": 0}
-
-    log_file = open(
-        "results/rejected.csv",
-        "a",
-        newline="",
-        encoding="utf-8"
-    )
-    log = csv.writer(log_file)
-
-    def on_message(client, userdata, m):
-        name = m.topic.split("/")[1]
-        msg = {}
-
-        try:
-            if name not in checkers:
-                checkers[name] = Checker(load_key(name))
-
-            msg = json.loads(m.payload)
-            reason = checkers[name].check(
-                m.topic, msg, time.time() * 1000
-            )
-
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            reason = "формат або невідомий пристрій"
-
-        if reason is None:
-            client.publish(
-                f"pzks/{name}/verified",
-                m.payload,
-                qos=1
-            )
-            counts["прийнято"] += 1
-            return
-
-        counts["відхилено"] += 1
-        seq = msg.get("seq") if isinstance(msg, dict) else None
-
-        log.writerow([
-            int(time.time() * 1000),
-            m.topic,
-            seq,
-            reason
-        ])
-        log_file.flush()
-
-        print(
-            f"ВІДХИЛЕНО {m.topic} seq={seq}: {reason}",
-            flush=True
-        )
-
-    connect("verifier", "pzks/+/telemetry", on_message)
-    print("Перевіряльник працює. Ctrl+C — зупинка", flush=True)
-
-    try:
-        while True:
-            time.sleep(10)
-            print(counts, flush=True)
-    except KeyboardInterrupt:
-        print(counts)
-    finally:
-        log_file.close()
 
 
 if __name__ == "__main__":

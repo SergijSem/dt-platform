@@ -19,6 +19,9 @@ def connect(name, subscribe=None, on_message=None):
                    certfile=str(CERTS / f"{name}.crt"),
                    keyfile=str(CERTS / f"{name}.key"))
 
+    # Автоматичне перепідключення після втрати зв'язку з брокером.
+    client.reconnect_delay_set(min_delay=1, max_delay=5)
+
     if subscribe: # підписка після кожного (пере)підключення
         client.on_connect = lambda c, *rest: c.subscribe(subscribe, qos=1)
     client.on_message = on_message
